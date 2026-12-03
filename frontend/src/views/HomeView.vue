@@ -13,7 +13,6 @@ import { useMeta } from '../lib/meta'
 import { OTHER_MOTIF } from '../data/motifs'
 import { apiAsset, apiFetch } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { useLibrary } from '../lib/library'
 
 const { stats } = useLibraryStats()
 const {
@@ -77,48 +76,36 @@ const guestRecommendations = computed(() => {
 })
 
 const { currentUser, isAuthenticated } = useAuth()
-const { favoriteItems, historyItems } = useLibrary()
 const algorithmRecommendations = ref([])
 const recommendationStatus = ref('')
 let recommendationRequest = 0
-let recommendationLoading = false
-const recommended = computed(() => isAuthenticated.value
+const recommended = computed(() => isAuthenticated.value && algorithmRecommendations.value.length
   ? algorithmRecommendations.value : guestRecommendations.value)
 
 async function loadRecommendations() {
   const request = ++recommendationRequest
   recommendationStatus.value = ''
   if (!isAuthenticated.value) return
-  recommendationLoading = true
   if (!algorithmRecommendations.value.length) recommendationStatus.value = '正在计算推荐…'
   try {
     const result = await apiFetch('/api/me/recommendations?limit=3')
     if (request !== recommendationRequest) return
     algorithmRecommendations.value = result.items.map(item => ({ ...item, image: apiAsset(item.image) }))
     heroIndex.value = heroIndex.value % (result.items.length || 1)
-    recommendationStatus.value = result.items.length ? '' : '暂无可推荐档案'
+    recommendationStatus.value = result.items.length ? '' : '暂无个性化结果，先看看这些纹样'
   } catch {
-    if (request === recommendationRequest) recommendationStatus.value = '推荐暂时无法加载'
-  } finally {
-    if (request === recommendationRequest) recommendationLoading = false
+    if (request === recommendationRequest) recommendationStatus.value = '个性化推荐暂不可用，先看看这些纹样'
   }
 }
 
-watch([() => currentUser.value?.id, favoriteItems, historyItems], (values, previous) => {
-  if (values[0] !== previous?.[0]) {
-    algorithmRecommendations.value = []
-    heroIndex.value = 0
-  }
+watch(() => currentUser.value?.id, () => {
+  algorithmRecommendations.value = []
+  heroIndex.value = 0
   loadRecommendations()
 }, { immediate: true })
 
 function advanceHero() {
-  if (document.hidden) return
-  const completedRound = heroIndex.value === recommended.value.length - 1
-  cycleHero(1)
-  if (isAuthenticated.value && !recommendationLoading && (completedRound || !recommended.value.length)) {
-    loadRecommendations()
-  }
+  if (!document.hidden) cycleHero(1)
 }
 
 const hero = computed(
@@ -222,7 +209,7 @@ function startAutoPlay() {
 
 onMounted(() => {
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    heroTimer = window.setInterval(advanceHero, 1000)
+    heroTimer = window.setInterval(advanceHero, 5000)
   }
   startAutoPlay()
   loadMeta()
@@ -256,8 +243,8 @@ onBeforeUnmount(() => {
         </div>
 
         <figure class="hero__plate">
-          <p class="hero__plate-kicker">{{ isAuthenticated ? '为你推荐' : '馆藏精选' }}</p>
-          <p v-if="recommendationStatus" role="status">{{ recommendationStatus }}</p>
+          <p class="hero__plate-kicker">为你推荐</p>
+          <p v-if="recommendationStatus" class="hero__recommendation-status" role="status">{{ recommendationStatus }}</p>
           <div class="hero__stack">
             <div
               v-for="(item, index) in recommended"
@@ -625,6 +612,15 @@ onBeforeUnmount(() => {
 
 .hero__plate::before {
   display: none;
+}
+
+.hero__recommendation-status,
+.hero__recommendation-reason {
+  margin: 8px 0 12px;
+  color: rgba(242, 241, 236, 0.82);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.6;
 }
 
 .hero__plate-kicker {

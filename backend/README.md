@@ -113,3 +113,16 @@ python -m app.importer --reset
 - 登录失败限速保存在进程内存中，多 worker 部署时不共享；
 - 暂未实现验证码、操作审计日志；
 - 暂无 Alembic 迁移，新增字段需要手工迁移或重建数据库。
+
+## 个性化推荐接口
+
+`GET /api/me/recommendations?limit=3` 要求有效的 JWT 登录令牌。
+`limit` 默认为 6，允许 1 至 20。结果排除当前用户已收藏及废弃、无图档案。
+
+返回对象包含 `items`、`personalizationWeight` 和 `interactionCount`。
+`items` 每项包含常规档案字段，以及 `reason`、`score`、`contentScore` 和
+`popularityScore`。没有候选时 `items` 为空数组。
+
+首页每次进入或刷新、登录身份变化时请求推荐，图片每 5 秒切换一次。
+图片切换不会请求推荐接口。未登录、请求失败或结果为空时使用静态推荐。
+相同行为和候选数据可能产生相同排名，刷新页面不保证更换三条纹样。
