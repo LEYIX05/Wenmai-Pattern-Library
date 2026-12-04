@@ -7,6 +7,36 @@ from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_dotenv() -> None:
+    """读取 backend/.env 与 backend/.env.local（后者优先），已存在的环境变量不覆盖。
+
+    只支持 KEY=VALUE、# 注释、成对引号这三种写法，不引入 python-dotenv 依赖。
+    本地密钥文件已在 .gitignore 中，不会进仓库。
+    """
+    for name in (".env", ".env.local"):
+        path = PROJECT_ROOT / "backend" / name
+        if not path.is_file():
+            continue
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError as error:
+            print(f"[config] 读取 {path} 失败：{error}", file=sys.stderr, flush=True)
+            continue
+        for line in lines:
+            entry = line.strip()
+            if not entry or entry.startswith("#") or "=" not in entry:
+                continue
+            key, _, value = entry.partition("=")
+            key = key.strip()
+            value = value.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = value
+
+
+_load_dotenv()
+
 DATA_FILE = PROJECT_ROOT / "data_master" / "all_records_final_annotated.csv"
 DATABASE_DIR = PROJECT_ROOT / "data"
 DATABASE_DIR.mkdir(parents=True, exist_ok=True)
